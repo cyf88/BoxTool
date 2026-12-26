@@ -1,0 +1,209 @@
+{
+  "platinfo": [
+    {
+      "SipLocalIP": "10.0.7.36",
+      "SipLocalPort": "6060",
+      "SipLocalCodeID": "11010260001180003305",
+      "SipRemoteIP": "172.17.43.25",
+      "SipRemotePort": "5062",
+      "SipRemoteIP2": "",
+      "SipRemotePort2": "0",
+      "AutoSwitchToMainIP": 1,
+      "SipRemoteRealm": "131000",
+      "SipRemoteCodeID": "13100000002001000111",
+      "SipRegisterPasswd": "",
+      "SipRegisterValidity": 3600,
+      "SipAliveTimeoutTimes": 3,
+      "SipAliveTime": 60,
+      "SipUserName": "",
+      "SipUserPasswd": "",
+      "IS35114": 1,
+      "Enable": 1,
+      "EnablePushGBOrgTree": 1,
+      "DisAutoPort": 1,
+      "IPTrans": 1,
+      "UseCivilcode": 0,
+      "SipOnTCP": 0,
+      "PlatIndex": 0,
+      "AuthType": 1,
+      "IsTiming": 0,
+      "AddVkekIn200OK": 1,
+      "CatalogUseTCP": 0,
+      "SipTalkNetType": 0,
+      "SipTalkPortBegin": "0",
+      "SipTalkPortEnd": "0"
+    }
+  ],
+  "gb28181proxy": {
+    "Enable": 1,
+    "SvrGBID": "34020000001320000179",
+    "SvrDomainID": "34020000",
+    "SipListenPort": 16030,
+    "MobilePosition": 0,
+    "NetworkInfo": [
+      "eth0",
+      "eth1"
+    ],
+    "UsingNetwork": "eth0",
+    "UseTcp": 1,
+    "EnableRtcp": 0
+  },
+  "devlist": {
+    "devinfo": [
+      {
+        "id": 1,
+        "ip": "172.17.42.141",
+        "device_sn": "",
+        "devType": 1,
+        "username": "",
+        "password": "",
+        "devName": "杨浦141",
+        "villageName": "",
+        "villageCode": "",
+        "funType": -1,
+        "enableVideo": 1,
+        "enablePic": 0,
+        "orgName": "根区域",
+        "orgCode": "1000",
+        "gbcode": "11010260001180003305",
+        "proxytype": 4,
+        "port": 5060,
+        "chns": [
+          {
+            "id": 0,
+            "gbindex": 0,
+            "status": 1,
+            "name": "加密通道2",
+            "gbcode": "11010600001310000002",
+            "Off": 1,
+            "gb35114code": "11010600001310000002",
+            "gb28181code": ""
+          },
+          {
+            "id": 1,
+            "gbindex": 1,
+            "status": 1,
+            "name": "加密通道3",
+            "gbcode": "11010600001310000003",
+            "Off": 1,
+            "gb35114code": "11010600001310000003",
+            "gb28181code": ""
+          }
+        ]
+      }
+    ],
+    "platinfo": {
+      "id": "",
+      "ip": "",
+      "username": "",
+      "password": "",
+      "port": 0
+    }
+  },
+  "transcode": {
+    "SVACON": 1,
+    "OBJAI2SVAC": 0,
+    "SEI2SVAC": 0,
+    "Max": 8
+  },
+  "svacconfig": {
+    "SVACON": 1,
+    "ListenPort": "8000",
+    "HttpsEnable": 0,
+    "Longitude": "10",
+    "Latitude": "20",
+    "EventStorage": {
+      "Enable": 0,
+      "StorageDuration": 7,
+      "StoragePath": "/usr/app"
+    },
+    "VideoIntegrity": {
+      "Enable": 0,
+      "CheckPeriod": 24
+    },
+    "VideoStorage": {
+      "Enable": 0,
+      "FilePath": "/usr/app"
+    },
+    "SyncTime": "23:59:00",
+    "WRITEFILE": 1,
+    "FILEMAXMB": 1,
+    "SPDLOGDBG": 1,
+    "SpdlogLevel": 1,
+    "AutoReboot": 0,
+    "RebootTime": "23:59:00",
+    "DBLOG": 1,
+    "FtpUser": "MyUser",
+    "FtpPassword": "MyPassword"
+  },
+  "netinfo": [
+    {
+      "classid": "eth0",
+      "enable": 1,
+      "ip": "172.17.42.141",
+      "netmask": "255.255.255.0",
+      "multiip": [],
+      "gateway": "172.17.42.254",
+      "dns1": "",
+      "dns2": "",
+      "dhcp": 0,
+      "asproxy": 0,
+      "index": 0
+    },
+    {
+      "classid": "eth1",
+      "enable": 1,
+      "ip": "172.17.42.142",
+      "netmask": "255.255.255.0",
+      "multiip": [],
+      "gateway": "0",
+      "dns1": "",
+      "dns2": "",
+      "dhcp": 0,
+      "asproxy": 0,
+      "index": 1
+    }
+  ],
+  "system_time": {
+    "curtime": "1970-01-03 00:27:43",
+    "ntpaddr": "192.168.120.131",
+    "period": 500,
+    "ntptype": 0
+  },
+  "channels": [
+    {
+      "sessionID": "",
+      "devid": 1,
+      "chnid": 0,
+      "playtype": 0,
+      "begtime": "",
+      "endtime": "",
+      "nettype": 0,
+      "recvip": "",
+      "recvport": 0,
+      "width": 1280,
+      "height": 720,
+      "bitrate": 256,
+      "intraperiod": 0,
+      "gbindex": 0,
+      "sec_level": 2
+    },
+    {
+      "sessionID": "",
+      "devid": 1,
+      "chnid": 1,
+      "playtype": 0,
+      "begtime": "",
+      "endtime": "",
+      "nettype": 0,
+      "recvip": "",
+      "recvport": 0,
+      "width": 1280,
+      "height": 720,
+      "bitrate": 256,
+      "intraperiod": 0,
+      "gbindex": 1,
+      "sec_level": 2
+    }
+  ]
+}

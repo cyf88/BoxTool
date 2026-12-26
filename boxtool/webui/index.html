@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>盒子批量管理工具</title>
+<style>
+:root {
+  --bg: #f4f6fa;
+  --panel: #ffffff;
+  --line: #e3e8f0;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --primary: #2563eb;
+  --primary-dark: #1d4ed8;
+  --ok: #0f9d58;
+  --warn: #d97706;
+  --err: #dc2626;
+  --radius: 10px;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.6 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+}
+header {
+  height: 56px; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; z-index: 10;
+}
+header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+header .sub { color: var(--muted); font-size: 12px; margin-left: 10px; }
+main { display: grid; grid-template-columns: 360px 1fr; gap: 16px; padding: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.card-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 14px; border-bottom: 1px solid var(--line); font-weight: 600;
+}
+.card-body { padding: 12px 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 8px 6px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { color: var(--muted); font-weight: 500; font-size: 12px; }
+tr:last-child td { border-bottom: none; }
+button {
+  border: 1px solid var(--line); background: #fff; color: var(--text);
+  padding: 7px 14px; border-radius: 8px; cursor: pointer; font-size: 13px;
+}
+button:hover { border-color: #c9d3e3; background: #f9fbff; }
+button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+button.primary:hover { background: var(--primary-dark); }
+button.ghost { border: none; background: transparent; color: var(--primary); padding: 4px 6px; }
+button.danger { color: var(--err); border: none; background: transparent; padding: 4px 6px; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+input, select {
+  width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+  font-size: 13px; background: #fff; color: var(--text);
+}
+input:focus, select:focus { outline: 2px solid #bfdbfe; border-color: var(--primary); }
+label.field { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+.row { display: flex; gap: 10px; }
+.row > * { flex: 1; }
+.tabs { display: flex; gap: 6px; padding: 6px; border-bottom: 1px solid var(--line); }
+.tab {
+  padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; color: var(--muted);
+}
+.tab.active { background: #eef4ff; color: var(--primary); font-weight: 600; }
+.pane { display: none; padding: 14px; }
+.pane.active { display: block; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
+  border: 1px solid var(--line); border-radius: 999px; font-size: 12px; cursor: pointer;
+  background: #fff; user-select: none;
+}
+.chip input { width: auto; margin: 0; }
+.chip.on { border-color: var(--primary); background: #eef4ff; color: var(--primary); }
+pre.log {
+  background: #0f172a; color: #d6e2f5; border-radius: 8px; padding: 12px;
+  height: 340px; overflow: auto; font: 12px/1.55 Consolas, "Courier New", monospace;
+  white-space: pre-wrap; word-break: break-all; margin: 0;
+}
+pre.json {
+  background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; padding: 12px;
+  max-height: 420px; overflow: auto; font: 12px/1.55 Consolas, monospace; margin: 0;
+}
+.status { font-size: 12px; color: var(--muted); }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; }
+.badge.ok { background: #e7f7ee; color: var(--ok); }
+.badge.err { background: #fdecec; color: var(--err); }
+.badge.idle { background: #eef1f6; color: var(--muted); }
+.hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.empty { color: var(--muted); text-align: center; padding: 18px 0; font-size: 13px; }
+.mask {
+  position: fixed; inset: 0; background: rgba(15,23,42,.35); display: none;
+  align-items: center; justify-content: center; z-index: 50;
+}
+.mask.show { display: flex; }
+.modal { width: 420px; background: #fff; border-radius: 12px; padding: 18px; }
+.modal h3 { margin: 0 0 8px; font-size: 15px; }
+.modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+#toast {
+  position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px;
+  z-index: 99;
+}
+.toast {
+  padding: 10px 14px; border-radius: 8px; background: #111827; color: #fff; font-size: 13px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.15); animation: in .2s ease;
+}
+.toast.ok { background: #0f9d58; }
+.toast.err { background: #dc2626; }
+@keyframes in { from { transform: translateY(6px); opacity: 0; } }
+.kv { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; font-size: 13px; }
+.kv b { color: var(--muted); font-weight: 500; }
+details.tpl-group { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; background: #fff; }
+details.tpl-group > summary { cursor: pointer; padding: 10px 12px; font-weight: 600; font-size: 13px; list-style: none; }
+details.tpl-group > summary::-webkit-details-marker { display: none; }
+details.tpl-group > summary::before { content: "▸"; margin-right: 6px; color: var(--muted); }
+details.tpl-group[open] > summary::before { content: "▾"; }
+details.tpl-group > .group-body { padding: 2px 12px 12px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; }
+.fld label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.fld .tip { font-size: 11px; color: #9aa4b2; margin-top: 2px; }
+@media (max-width: 1150px) { .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: #fff; }
+.seg-btn { border: none; border-radius: 0; padding: 8px 16px; background: #fff; color: var(--muted); font-size: 13px; }
+.seg-btn + .seg-btn { border-left: 1px solid var(--line); }
+.seg-btn.active { background: #eef4ff; color: var(--primary); font-weight: 600; }
+.sec-title { font-weight: 600; font-size: 13px; margin: 14px 0 8px; padding-left: 8px; border-left: 3px solid var(--primary); }
+.sec-box { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #fff; }
+#probeInfo .kv { grid-template-columns: 130px 1fr; }
+#probeInfo table { font-size: 13px; }
+#probeInfo details.tpl-group > summary { font-weight: 500; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex;align-items:center">
+    <h1>盒子批量管理工具</h1>
+    <span class="sub">GB28181 接入 · 35114 上级平台 · SVAC 加密</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px">
+    <span id="tplState" class="status">模板：检测中…</span>
+    <button onclick="loadState()">刷新</button>
+  </div>
+</header>
+
+<main>
+  <!-- 左：设备列表 -->
+  <section class="card">
+    <div class="card-head">
+      <span>已配置盒子 <span id="boxCount" class="status"></span></span>
+      <div>
+        <button onclick="scanBoxes()">扫描</button>
+      </div>
+    </div>
+    <div class="card-body">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:28px"><input type="checkbox" id="checkAll" onchange="toggleAll(this)"></th>
+            <th>名称 / IP</th>
+            <th style="width:96px">操作</th>
+          </tr>
+        </thead>
+        <tbody id="boxRows"></tbody>
+      </table>
+      <div id="boxEmpty" class="empty">暂无已配置盒子，设备配置成功后会自动出现在这里</div>
+      <div class="hint">勾选的盒子用于批量下发。</div>
+    </div>
+  </section>
+
+  <!-- 右：功能区 -->
+  <section class="card">
+    <div class="tabs">
+      <div class="tab active" data-pane="batch" onclick="switchTab(this)">设备接入</div>
+      <div class="tab" data-pane="camera" onclick="switchTab(this)">添加相机</div>
+      <div class="tab" data-pane="config" onclick="switchTab(this)">读取配置</div>
+      <div class="tab" data-pane="logs" onclick="switchTab(this)">执行日志</div>
+    </div>
+
+    <!-- 设备接入（统一入口） -->
+    <div class="pane active" id="pane-batch">
+      <div class="card">
+        <div class="card-head">
+          <span>设备台账</span>
+          <span class="status" id="invState">未导入</span>
+        </div>
+        <div class="card-body">
+          <div class="row" style="align-items:flex-end;max-width:820px">
+            <div>
+              <label class="field">导入 xlsx 台账（设备通道模板）</label>
+              <input id="xlsxFile" type="file" accept=".xlsx">
+            </div>
+            <div style="max-width:140px">
+              <label class="field">&nbsp;</label>
+              <button onclick="importInventory()">导入台账</button>
+            </div>
+          </div>
+          <div class="hint">导入与配置后，状态会自动写回表格的“配置状态 / 配置时间 / 设备序列号”三列（原表在 xlsx 目录下会直接更新）。</div>
+          <div id="invSummary" class="hint"></div>
+          <div id="syncLine" class="hint">状态同步：—</div>
+          <div id="invTable" style="margin-top:8px;max-height:340px;overflow:auto"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:14px">
+        <div class="card-head">
+          <span>出厂设备接入</span>
+          <span class="status" id="devState">未连接</span>
+        </div>
+        <div class="card-body">
+          <div class="row" style="max-width:960px">
+            <div><label class="field">出厂设备 IP</label><input id="factoryIp" value="172.17.42.141"></div>
+            <div><label class="field">端口</label><input id="factoryPort" type="number" value="8000"></div>
+            <div><label class="field">账号</label><input id="factoryUser" value="Admin"></div>
+            <div><label class="field">密码</label><input id="factoryPwd" type="password" placeholder="盒子管理员密码"></div>
+            <div style="max-width:140px"><label class="field">&nbsp;</label><button onclick="connectFactory()">连接并读取</button></div>
+          </div>
+          <div id="factoryInfo" style="margin-top:10px"></div>
+
+          <div class="status" style="margin-top:14px">目标台账行（把这台出厂设备配成该行）</div>
+          <div id="targetInfo" class="hint">尚未选择台账行，请在上方表格里点“选择”</div>
+
+          <div class="status" style="margin-top:14px">下发哪些配置段</div>
+          <div class="chips" id="sectionChips"></div>
+
+          <div class="row" style="max-width:980px;align-items:flex-end">
+            <div>
+              <label class="field">默认分辨率（宽 × 高）</label>
+              <div class="row"><input id="provW" type="number" value="1280"><input id="provH" type="number" value="720"></div>
+            </div>
+            <div><label class="field">默认码率</label><input id="provBitrate" type="number" value="256"></div>
+            <div><label class="field">帧间隔</label><input id="provIntra" type="number" value="0"></div>
+            <div>
+              <label class="field">最后改网络 IP</label>
+              <select id="changeIp"><option value="1">是（改成台账 IP）</option><option value="0">否</option></select>
+            </div>
+            <div>
+              <label class="field">配置后重启</label>
+              <select id="provRestart"><option value="0">否</option><option value="1">是</option></select>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:10px;margin-top:14px">
+            <button class="primary" onclick="provisionDevice()">配置当前设备</button>
+            <button onclick="reloadTemplateForm()">重新加载模板</button>
+            <button onclick="saveTemplateForm()">保存模板</button>
+          </div>
+          <div id="applyResult" style="margin-top:12px"></div>
+        </div>
+      </div>
+
+      <details class="tpl-group" style="margin-top:14px">
+        <summary>已上线盒子按模板批量下发</summary>
+        <div class="group-body">
+          <div class="hint">在左侧勾选盒子，按模板统一下发（不依赖台账）。</div>
+          <div class="row" style="max-width:420px">
+            <div><label class="field">并发数</label><input id="workers" type="number" min="1" max="16" value="4"></div>
+            <div><label class="field">下发后重启</label><select id="restart"><option value="0">否</option><option value="1">是</option></select></div>
+          </div>
+          <button class="primary" style="margin-top:12px" onclick="startApply()">开始批量下发</button>
+        </div>
+      </details>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-head">
+          <span>模板参数（表单编辑）</span>
+          <span class="status" id="tplEditState">—</span>
+        </div>
+        <div class="card-body">
+          <div class="hint" style="margin:0 0 10px">
+            相机列表、共享国标编码、通道参数按台账/添加相机生成，这里不重复编辑。
+          </div>
+          <div id="tplForm"></div>
+          <div class="status" style="margin-top:14px">当前模板 JSON（随编辑实时更新）</div>
+          <pre class="json" id="tplJson" style="margin-top:6px;max-height:260px"></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- 添加相机 -->
+    <div class="pane" id="pane-camera">
+      <div class="row">
+        <div>
+          <label class="field">目标盒子</label>
+          <select id="camBox"></select>
+        </div>
+        <div>
+          <label class="field">相机名称</label>
+          <input id="camName" placeholder="Camera 01">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label class="field">相机设备国标编号</label>
+          <input id="devGbcode" placeholder="34020000001310000001">
+        </div>
+        <div>
+          <label class="field">相机通道国标编号</label>
+          <input id="camGbcode" placeholder="34020000001320000001">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label class="field">相机 IP</label>
+          <input id="camIp" placeholder="172.17.42.62">
+        </div>
+        <div>
+          <label class="field">相机端口</label>
+          <input id="camPort" type="number" value="5060">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label class="field">35114 共享国标编码</label>
+          <input id="gb35114" placeholder="11010600001310000001">
+        </div>
+        <div>
+          <label class="field">安全等级</label>
+          <select id="secLevel">
+            <option value="C" selected>C（全帧加密+签名）</option>
+            <option value="B">B（I帧加密/签名）</option>
+            <option value="A">A（仅签名）</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label class="field">分辨率（宽 × 高）</label>
+          <div class="row">
+            <input id="width" type="number" value="1280">
+            <input id="height" type="number" value="720">
+          </div>
+        </div>
+        <div>
+          <label class="field">码率 (Kbps)</label>
+          <input id="bitrate" type="number" value="256">
+        </div>
+        <div>
+          <label class="field">帧间隔</label>
+          <input id="intraperiod" type="number" value="0">
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:16px">
+        <button class="primary" onclick="addCamera()">添加相机并下发参数</button>
+        <button onclick="discoverCameras()">发现国标相机</button>
+      </div>
+      <div id="cameraResult" style="margin-top:14px"></div>
+    </div>
+
+    <!-- 读取配置 -->
+    <div class="pane" id="pane-config">
+      <div class="row" style="max-width:520px">
+        <div>
+          <label class="field">选择盒子</label>
+          <select id="cfgBox"></select>
+        </div>
+        <div style="max-width:170px">
+          <label class="field">&nbsp;</label>
+          <button onclick="probeBox()">读取当前配置</button>
+        </div>
+      </div>
+      <div style="margin-top:12px" id="probeInfo"></div>
+      <pre class="json" id="probeJson" style="margin-top:12px;display:none"></pre>
+      <div id="probeActions" style="margin-top:14px;display:none;align-items:center;gap:12px">
+        <button class="primary" onclick="updateProbe()">更新到盒子</button>
+        <label class="chip" style="cursor:pointer"><input type="checkbox" id="probeRestart"> 更新后重启盒子</label>
+        <span class="status" id="probeState"></span>
+      </div>
+      <div id="probeResult" style="margin-top:10px"></div>
+      <div style="margin-top:12px">
+        <button onclick="saveTemplate()">将当前配置保存为模板</button>
+      </div>
+    </div>
+
+    <!-- 日志 -->
+    <div class="pane" id="pane-logs">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <span class="status" id="jobState">空闲</span>
+        <button onclick="clearLogs()">清空</button>
+      </div>
+      <pre class="log" id="jobLog">等待任务…</pre>
+    </div>
+  </section>
+</main>
+
+<!-- 新增/编辑盒子 -->
+<div class="mask" id="boxMask">
+  <div class="modal">
+    <h3 id="boxModalTitle">新增盒子</h3>
+    <label class="field">名称</label>
+    <input id="boxName" placeholder="一期-01号盒子">
+    <label class="field">IP</label>
+    <input id="boxIp" placeholder="172.17.42.141">
+    <label class="field">端口</label>
+    <input id="boxPort" type="number" value="8000">
+    <div class="row">
+      <div>
+        <label class="field">账号</label>
+        <input id="boxUser" value="Admin">
+      </div>
+      <div>
+        <label class="field">密码</label>
+        <input id="boxPwd" type="password" placeholder="留空则使用 BOX_PASSWORD">
+      </div>
+    </div>
+    <div class="actions">
+      <button onclick="closeBoxModal()">取消</button>
+      <button class="primary" onclick="saveBox()">保存</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let state = { boxes: [], sections: [], template: {} };
+let editingIp = null;
+let currentJob = null;
+let lastProbe = null;
+let selectedTargetIp = null;
+let boxOnline = {};
+
+const $ = (id) => document.getElementById(id);
+
+function toast(msg, type = '') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = msg;
+  $('toast').appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  };
+  const res = await fetch(path, opt);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+
+async function loadState() {
+  state = await api('/api/state');
+  $('tplState').textContent = state.templateExists ? '模板：已就绪' : '模板：未生成';
+  renderBoxes();
+  renderSections();
+  renderInventory();
+  renderTemplateForm();
+  $('tplEditState').textContent = state.templateExists ? '已加载' : '无模板';
+  fillSelects();
+  if (state.boxes.length) scanBoxes(true); else { boxOnline = {}; renderBoxes(); }
+}
+
+function visibleBoxes() {
+  const groups = (state.inventory && state.inventory.groups) || [];
+  const invIps = new Set(groups.map(g => g.ip));
+  return state.boxes.filter(b => invIps.has(b.ip));
+}
+
+function renderBoxes() {
+  const tbody = $('boxRows');
+  tbody.innerHTML = '';
+  const boxes = visibleBoxes();
+  $('boxCount').textContent = boxes.length ? `(${boxes.length})` : '';
+  $('boxEmpty').style.display = boxes.length ? 'none' : 'block';
+  boxes.forEach((b) => {
+    const st = boxOnline[b.ip];
+    let badge = '<span class="badge idle">未检测</span>';
+    if (st) {
+      badge = st.online
+        ? '<span class="badge ok">在线</span>'
+        : `<span class="badge err" title="${escapeHtml(st.error || '')}">离线</span>`;
+    }
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><input type="checkbox" class="boxChk" value="${b.ip}"></td>
+      <td><div><b>${escapeHtml(b.name || b.ip)}</b> ${badge}</div>
+          <div class="status">${b.ip}:${b.port || 8000}</div></td>
+      <td><button class="ghost" onclick="editBox('${b.ip}')">编辑</button>
+          <button class="danger" onclick="removeBox('${b.ip}')">删除</button></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+async function scanBoxes(silent) {
+  try {
+    const d = await api('/api/boxes/scan', {});
+    boxOnline = d.status || {};
+    renderBoxes();
+    fillSelects();
+    if (silent !== true) {
+      const on = Object.values(boxOnline).filter(x => x.online).length;
+      toast(`扫描完成：在线 ${on} / 共 ${Object.keys(boxOnline).length}`, 'ok');
+    }
+  } catch (e) {
+    if (silent !== true) toast(e.message, 'err');
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderSections() {
+  const box = $('sectionChips');
+  box.innerHTML = '';
+  state.sections.forEach(s => {
+    const checked = s.key !== 'netinfo';
+    const label = document.createElement('label');
+    label.className = 'chip' + (checked ? ' on' : '');
+    label.innerHTML = `<input type="checkbox" value="${s.key}" ${checked ? 'checked' : ''}> ${s.label}`;
+    label.querySelector('input').addEventListener('change', e => {
+      label.classList.toggle('on', e.target.checked);
+    });
+    box.appendChild(label);
+  });
+}
+
+function renderInventory() {
+  const inv = state.inventory || { groups: [] };
+  const groups = inv.groups || [];
+  const done = groups.filter(g => g.status && g.status.configured).length;
+  $('invState').textContent = groups.length ? `共 ${groups.length} 台，已配置 ${done} 台` : '未导入';
+  if (!groups.length) {
+    $('invTable').innerHTML = '<div class="empty">还没有台账，请先导入 xlsx</div>';
+    return;
+  }
+  let html = `<table><thead><tr><th style="width:36px"></th><th>名称</th><th>设备IP</th>
+    <th>本机35114编号</th><th>通道</th><th>状态</th><th style="width:70px">操作</th></tr></thead><tbody>`;
+  groups.forEach(g => {
+    const st = g.status || {};
+    const badge = st.configured
+      ? `<span class="badge ok">已配置</span><div class="status">${escapeHtml(st.time || '')}</div>`
+      : '<span class="badge idle">未配置</span>';
+    const chns = (g.channels || []).map(c =>
+      `<div>${escapeHtml(c.gbcode)} ${escapeHtml(c.name)} <span class="badge idle">${escapeHtml(c.sec_level || 'C')}</span></div>`).join('');
+    const checked = selectedTargetIp === g.ip ? 'checked' : '';
+    html += `<tr>
+      <td><input type="radio" name="invTarget" value="${g.ip}" ${checked} onchange="selectTarget('${g.ip}')"></td>
+      <td>${escapeHtml(g.name)}</td><td>${escapeHtml(g.ip)}</td>
+      <td>${escapeHtml(g.device_gbcode)}</td>
+      <td style="font-size:12px">${chns}</td><td>${badge}</td>
+      <td><button class="ghost" onclick="selectTarget('${g.ip}')">选择</button></td></tr>`;
+  });
+  html += '</tbody></table>';
+  $('invTable').innerHTML = html;
+}
+
+function selectTarget(ip) {
+  selectedTargetIp = ip;
+  const group = (state.inventory.groups || []).find(g => g.ip === ip);
+  renderInventory();
+  updateDynamicReadonly();
+  if (group) {
+    $('targetInfo').innerHTML = `将配置为：<b>${escapeHtml(group.name)}</b>（${escapeHtml(group.ip)}），
+      本机 35114 编号 <b>${escapeHtml(group.device_gbcode)}</b>，通道 <b>${group.channels.length}</b> 路`;
+  }
+}
+
+async function importInventory() {
+  const file = $('xlsxFile').files[0];
+  if (!file) return toast('请选择 xlsx 文件', 'err');
+  $('invSummary').textContent = '解析中…';
+  try {
+    const res = await fetch('/api/inventory/import', {
+      method: 'POST', body: file,
+      headers: { 'X-Filename': encodeURIComponent(file.name || 'inventory.xlsx') },
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '解析失败');
+    await loadState();
+    const groups = (data.inventory && data.inventory.groups) || [];
+    const chnTotal = groups.reduce((n, g) => n + (g.channels || []).length, 0);
+    const written = (data.written || []).map(p => escapeHtml(p)).join('；');
+    const werr = (data.writeErrors && data.writeErrors.length)
+      ? `<span class="badge err">原表被占用，仅更新工作副本（可点“下载带状态表格”）</span>` : '';
+    $('invSummary').innerHTML = `已导入 <b>${groups.length}</b> 台盒子、<b>${chnTotal}</b> 个通道` +
+      (data.warnings && data.warnings.length ? `　<span class="badge err">${data.warnings.length} 行被跳过</span>` : '') +
+      (written ? `<div class="hint">状态已写入：${written} ${werr}</div>` : '');
+    toast('台账已导入', 'ok');
+  } catch (e) {
+    $('invSummary').innerHTML = `<span class="badge err">${escapeHtml(e.message)}</span>`;
+    toast(e.message, 'err');
+  }
+}
+
+async function connectFactory() {
+  const ip = $('factoryIp').value.trim();
+  if (!ip) return toast('请填写出厂设备 IP', 'err');
+  $('devState').textContent = '连接中…';
+  $('factoryInfo').textContent = '';
+  try {
+    const data = await api('/api/device/info', {
+      ip, port: Number($('factoryPort').value) || 8000,
+      user: $('factoryUser').value.trim() || 'Admin',
+      password: $('factoryPwd').value,
+    });
+    const p = data.product || {};
+    const devs = (data.devlist && data.devlist.devinfo) || [];
+    $('devState').textContent = '已连接';
+    $('factoryInfo').innerHTML = `<div class="kv">
+      <b>型号</b><span>${escapeHtml(p.ProductName || '-')} / ${escapeHtml(p.ProductMode || '-')}</span>
+      <b>序列号</b><span>${escapeHtml(p.ProductID || '-')}</span>
+      <b>固件</b><span>${escapeHtml(p.FirmwareVersion || '-')}</span>
+      <b>当前设备</b><span>${devs.length} 台</span></div>`;
+  } catch (e) {
+    $('devState').textContent = '连接失败';
+    $('factoryInfo').innerHTML = `<span class="badge err">${escapeHtml(e.message)}</span>`;
+    toast(e.message, 'err');
+  }
+}
+
+async function provisionDevice() {
+  const factoryIp = $('factoryIp').value.trim();
+  if (!factoryIp) return toast('请填写出厂设备 IP', 'err');
+  if (!selectedTargetIp) return toast('请先在台账中选择目标行', 'err');
+  const sections = selectedSections();
+  if (!sections.length) return toast('请至少选择一个配置段', 'err');
+  $('applyResult').textContent = '正在配置…';
+  try {
+    const data = await api('/api/provision', {
+      factory_ip: factoryIp,
+      port: Number($('factoryPort').value) || 8000,
+      user: $('factoryUser').value.trim() || 'Admin',
+      password: $('factoryPwd').value,
+      target_ip: selectedTargetIp,
+      sections,
+      change_ip: $('changeIp').value === '1',
+      restart: $('provRestart').value === '1',
+      defaults: {
+        width: Number($('provW').value) || 1280,
+        height: Number($('provH').value) || 720,
+        bitrate: Number($('provBitrate').value) || 256,
+        intraperiod: Number($('provIntra').value) || 0,
+      },
+    });
+    currentJob = data.job;
+    $('jobLog').textContent = '';
+    $('jobState').textContent = '执行中…';
+    switchTab(document.querySelector('.tab[data-pane="logs"]'));
+    pollJob();
+  } catch (e) {
+    $('applyResult').innerHTML = `<span class="badge err">${escapeHtml(e.message)}</span>`;
+    toast(e.message, 'err');
+  }
+}
+
+function selectedSections() {
+  return Array.from(document.querySelectorAll('#sectionChips input:checked')).map(c => c.value);
+}
+
+function fillSelects() {
+  const online = state.boxes.filter(b => boxOnline[b.ip] && boxOnline[b.ip].online);
+  const opts = online.map(b => `<option value="${b.ip}">${escapeHtml(b.name || b.ip)} (${b.ip})</option>`).join('');
+  ['camBox', 'cfgBox'].forEach(id => {
+    const sel = $(id);
+    if (!sel) return;
+    const old = sel.value;
+    sel.innerHTML = opts || '<option value="">暂无在线盒子</option>';
+    if (old && online.some(b => b.ip === old)) sel.value = old;
+  });
+}
+
+function toggleAll(el) {
+  document.querySelectorAll('.boxChk').forEach(c => c.checked = el.checked);
+}
+
+function selectedIps() {
+  return Array.from(document.querySelectorAll('.boxChk:checked')).map(c => c.value);
+}
+
+function switchTab(el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  $('pane-' + el.dataset.pane).classList.add('active');
+}
+
+/* ---------- 盒子增删改 ---------- */
+function openBoxModal(box) {
+  editingIp = box ? box.ip : null;
+  $('boxModalTitle').textContent = box ? '编辑盒子' : '新增盒子';
+  $('boxName').value = box ? (box.name || '') : '';
+  $('boxIp').value = box ? box.ip : '';
+  $('boxPort').value = box ? (box.port || 8000) : 8000;
+  $('boxUser').value = box ? (box.user || 'Admin') : 'Admin';
+  $('boxPwd').value = box ? (box.password || '') : '';
+  $('boxMask').classList.add('show');
+}
+function closeBoxModal() { $('boxMask').classList.remove('show'); }
+
+function editBox(ip) {
+  const box = state.boxes.find(b => b.ip === ip);
+  if (box) openBoxModal(box);
+}
+
+async function saveBox() {
+  const ip = $('boxIp').value.trim();
+  if (!ip) return toast('请填写 IP', 'err');
+  const item = {
+    name: $('boxName').value.trim() || ip,
+    ip, port: Number($('boxPort').value) || 8000,
+    user: $('boxUser').value.trim() || 'Admin',
+    password: $('boxPwd').value,
+  };
+  let boxes = state.boxes.slice();
+  if (editingIp) boxes = boxes.filter(b => b.ip !== editingIp);
+  boxes = boxes.filter(b => b.ip !== ip);
+  boxes.push(item);
+  state.boxes = boxes;
+  await api('/api/boxes', { boxes });
+  closeBoxModal();
+  await loadState();
+  toast('已保存', 'ok');
+}
+
+async function removeBox(ip) {
+  if (!confirm('确定删除 ' + ip + ' ？')) return;
+  state.boxes = state.boxes.filter(b => b.ip !== ip);
+  await api('/api/boxes', { boxes: state.boxes });
+  await loadState();
+}
+
+/* ---------- 批量下发 ---------- */
+async function startApply() {
+  const ips = selectedIps();
+  if (!ips.length) return toast('请先勾选盒子', 'err');
+  if (!state.templateExists) return toast('还没有模板，请先在“读取配置”里保存模板', 'err');
+  const only = selectedSections();
+  if (!only.length) return toast('请至少选择一个配置段', 'err');
+  const data = await api('/api/apply', {
+    ips, only,
+    restart: $('restart').value === '1',
+    workers: Number($('workers').value) || 4,
+  });
+  currentJob = data.job;
+  $('jobLog').textContent = '';
+  $('jobState').textContent = '执行中…';
+  switchTab(document.querySelector('.tab[data-pane="logs"]'));
+  pollJob();
+}
+
+async function pollJob() {
+  if (!currentJob) return;
+  const job = await api('/api/job?id=' + currentJob);
+  $('jobLog').textContent = job.logs.join('\n') || '执行中…';
+  $('jobLog').scrollTop = $('jobLog').scrollHeight;
+  if (job.done) {
+    $('jobState').textContent = `完成：成功 ${job.ok}，失败 ${job.failed}`;
+    let html = `<div class="badge ${job.failed ? 'err' : 'ok'}">成功 ${job.ok} / 失败 ${job.failed}</div>`;
+    (job.reports || []).forEach(r => {
+      html += `<div style="margin-top:8px"><b>${escapeHtml(r.name)}</b> ${r.ok ? '<span class="badge ok">成功</span>' : '<span class="badge err">失败</span>'}`;
+      if (r.errors && r.errors.length) html += `<div class="hint">${escapeHtml(r.errors.join('；'))}</div>`;
+      html += '</div>';
+    });
+    $('applyResult').innerHTML = html;
+    currentJob = null;
+    loadState().catch(() => {});
+    return;
+  }
+  setTimeout(pollJob, 800);
+}
+
+const TEMPLATE_FIELDS = [
+  { title: '上级平台（35114）', fields: [
+    { p: 'platinfo[0].Enable', l: '启用', t: 'bool' },
+    { p: 'platinfo[0].IS35114', l: '35114 模式', t: 'bool' },
+    { p: 'platinfo[0].SipLocalIP', l: '本机 SIP IP' },
+    { p: 'platinfo[0].SipLocalPort', l: '本机 SIP 端口' },
+    { p: 'platinfo[0].SipLocalCodeID', l: '本机 35114 编号', t: 'ro', tip: '按台账“设备国标ID”自动取值，不可编辑' },
+    { p: 'platinfo[0].SipRemoteIP', l: '上级平台 IP' },
+    { p: 'platinfo[0].SipRemotePort', l: '上级平台端口' },
+    { p: 'platinfo[0].SipRemoteRealm', l: '上级域' },
+    { p: 'platinfo[0].SipRemoteCodeID', l: '上级平台编号' },
+    { p: 'platinfo[0].SipRegisterPasswd', l: '注册密码' },
+    { p: 'platinfo[0].SipRegisterValidity', l: '注册有效期(秒)', t: 'num' },
+    { p: 'platinfo[0].SipAliveTime', l: '心跳间隔(秒)', t: 'num' },
+    { p: 'platinfo[0].AuthType', l: '认证方式', t: 'num' },
+    { p: 'platinfo[0].SipOnTCP', l: 'SIP over TCP', t: 'bool' },
+    { p: 'platinfo[0].AddVkekIn200OK', l: '200OK 携带 VKEK', t: 'bool' },
+  ]},
+  { title: '国标接入（GB28181）', fields: [
+    { p: 'gb28181proxy.Enable', l: '启用', t: 'bool' },
+    { p: 'gb28181proxy.SvrGBID', l: '本机 28181 编号' },
+    { p: 'gb28181proxy.SvrDomainID', l: '域 ID' },
+    { p: 'gb28181proxy.SipListenPort', l: 'SIP 监听端口', t: 'num' },
+    { p: 'gb28181proxy.UsingNetwork', l: '使用网口' },
+    { p: 'gb28181proxy.UseTcp', l: 'SIP over TCP', t: 'bool' },
+  ]},
+  { title: '转码加密（SVAC）', fields: [
+    { p: 'transcode.SVACON', l: 'SVAC 转码开关', t: 'bool' },
+    { p: 'transcode.OBJAI2SVAC', l: 'AI 对象转 SVAC', t: 'bool' },
+    { p: 'transcode.SEI2SVAC', l: 'SEI 转 SVAC', t: 'bool' },
+    { p: 'transcode.Max', l: '最大转码路数', t: 'num' },
+  ]},
+  { title: '时间同步', fields: [
+    { p: 'system_time.ntptype', l: 'NTP 模式(0手动/1自动)', t: 'num' },
+    { p: 'system_time.ntpaddr', l: 'NTP 服务器' },
+    { p: 'system_time.period', l: '同步周期', t: 'num' },
+  ]},
+  { title: '网络（eth0/eth1 IP 来自台账设备IP，只读；掩码/网关/DNS 按模板）', fields: [
+    { p: 'netinfo[0].ip', l: 'eth0 IP', t: 'ro', tip: '按台账“设备IP地址”自动取值，不可编辑' },
+    { p: 'netinfo[0].netmask', l: 'eth0 掩码' },
+    { p: 'netinfo[0].gateway', l: 'eth0 网关' },
+    { p: 'netinfo[0].dns1', l: 'DNS1' },
+    { p: 'netinfo[0].dns2', l: 'DNS2' },
+    { p: 'netinfo[0].dhcp', l: 'DHCP', t: 'bool' },
+    { p: 'netinfo[1].ip', l: 'eth1 IP', t: 'ro', tip: '按设备IP尾数 +1 自动生成，不可编辑' },
+    { p: 'netinfo[1].netmask', l: 'eth1 掩码' },
+    { p: 'netinfo[1].enable', l: 'eth1 启用', t: 'bool' },
+  ]},
+  { title: 'SVAC 存储/其他', fields: [
+    { p: 'svacconfig.ListenPort', l: '监听端口' },
+    { p: 'svacconfig.HttpsEnable', l: 'HTTPS', t: 'bool' },
+    { p: 'svacconfig.Longitude', l: '默认经度' },
+    { p: 'svacconfig.Latitude', l: '默认纬度' },
+    { p: 'svacconfig.SyncTime', l: '文件同步时间' },
+    { p: 'svacconfig.AutoReboot', l: '定时重启', t: 'bool' },
+    { p: 'svacconfig.RebootTime', l: '重启时间' },
+  ]},
+];
+
+function pathTokens(path) {
+  return path.replace(/\[/g, '.').replace(/\]/g, '').split('.')
+    .filter(Boolean).map(t => /^\d+$/.test(t) ? Number(t) : t);
+}
+
+function pathGet(obj, path) {
+  let cur = obj;
+  for (const t of pathTokens(path)) {
+    if (cur == null) return undefined;
+    cur = cur[t];
+  }
+  return cur;
+}
+
+function pathSet(obj, path, value) {
+  const tokens = pathTokens(path);
+  let cur = obj;
+  tokens.forEach((t, i) => {
+    const last = i === tokens.length - 1;
+    if (last) { cur[t] = value; return; }
+    if (cur[t] == null) cur[t] = typeof tokens[i + 1] === 'number' ? [] : {};
+    cur = cur[t];
+  });
+}
+
+function renderTemplateForm() {
+  const host = $('tplForm');
+  const tpl = state.template || {};
+  host.innerHTML = '';
+  TEMPLATE_FIELDS.forEach(group => {
+    const details = document.createElement('details');
+    details.className = 'tpl-group';
+    details.open = group.title.indexOf('上级平台') === 0 || group.title.indexOf('国标接入') === 0;
+    const summary = document.createElement('summary');
+    summary.textContent = group.title;
+    details.appendChild(summary);
+
+    const body = document.createElement('div');
+    body.className = 'group-body';
+    const grid = document.createElement('div');
+    grid.className = 'grid3';
+
+    group.fields.forEach(f => {
+      const wrap = document.createElement('div');
+      wrap.className = 'fld';
+      const label = document.createElement('label');
+      label.textContent = f.l;
+      wrap.appendChild(label);
+
+      const raw = pathGet(tpl, f.p);
+      let input;
+      if (f.t === 'bool') {
+        input = document.createElement('select');
+        input.innerHTML = '<option value="1">是</option><option value="0">否</option>';
+        input.value = Number(raw) === 1 ? '1' : '0';
+        input.addEventListener('change', () => {
+          pathSet(state.template, f.p, Number(input.value));
+          markTplDirty();
+        });
+      } else if (f.t === 'ro') {
+        input = document.createElement('input');
+        input.type = 'text';
+        input.dataset.path = f.p;
+        input.value = raw == null ? '' : raw;
+        input.readOnly = true;
+        input.style.background = '#f3f5f9';
+        input.style.color = '#6b7280';
+        input.style.cursor = 'not-allowed';
+      } else if (f.t === 'num') {
+        input = document.createElement('input');
+        input.type = 'number';
+        input.value = raw == null ? '' : raw;
+        input.addEventListener('input', () => {
+          pathSet(state.template, f.p, input.value === '' ? 0 : Number(input.value));
+          markTplDirty();
+        });
+      } else {
+        input = document.createElement('input');
+        input.type = 'text';
+        input.value = raw == null ? '' : raw;
+        input.addEventListener('input', () => {
+          pathSet(state.template, f.p, input.value);
+          markTplDirty();
+        });
+      }
+      wrap.appendChild(input);
+      if (f.tip) {
+        const tip = document.createElement('div');
+        tip.className = 'tip';
+        tip.textContent = f.tip;
+        wrap.appendChild(tip);
+      }
+      grid.appendChild(wrap);
+    });
+
+    body.appendChild(grid);
+    details.appendChild(body);
+    host.appendChild(details);
+  });
+  refreshTplJson();
+  updateDynamicReadonly();
+}
+
+function nextIp(ip) {
+  const p = String(ip || '').split('.');
+  if (p.length !== 4) return ip || '';
+  let n = parseInt(p[3], 10);
+  if (isNaN(n)) return ip;
+  n = n >= 254 ? n - 1 : n + 1;
+  return p.slice(0, 3).join('.') + '.' + n;
+}
+
+// 只读项随台账选中行变化：本机35114编号、eth0 IP、eth1 IP
+function updateDynamicReadonly() {
+  const groups = (state.inventory && state.inventory.groups) || [];
+  const group = groups.find(g => g.ip === selectedTargetIp);
+  document.querySelectorAll('#tplForm input[data-path]').forEach(input => {
+    const p = input.dataset.path;
+    if (!group) return;
+    if (p === 'platinfo[0].SipLocalCodeID') input.value = group.device_gbcode || '';
+    else if (p === 'netinfo[0].ip') input.value = group.ip || '';
+    else if (p === 'netinfo[1].ip') input.value = nextIp(group.ip);
+  });
+}
+
+function refreshTplJson() {
+  $('tplJson').textContent = JSON.stringify(state.template || {}, null, 2);
+}
+
+function markTplDirty() {
+  $('tplEditState').textContent = '已修改，正在自动保存…';
+  refreshTplJson();
+  clearTimeout(tplSaveTimer);
+  tplSaveTimer = setTimeout(() => saveTemplateForm(true), 1000);
+}
+
+async function reloadTemplateForm() {
+  await loadState();
+  toast('模板已重新加载', 'ok');
+}
+
+let tplSaveTimer = null;
+
+async function saveTemplateForm(silent) {
+  clearTimeout(tplSaveTimer);
+  try {
+    await api('/api/template', { template: state.template });
+    const t = new Date().toTimeString().slice(0, 8);
+    $('tplEditState').textContent = '已自动保存 ' + t;
+    if (silent !== true) toast('模板已保存', 'ok');
+  } catch (e) {
+    $('tplEditState').textContent = '保存失败';
+    toast(e.message, 'err');
+  }
+}
+
+/* ---------- 添加相机 ---------- */
+async function addCamera() {
+  const ip = $('camBox').value;
+  if (!ip) return toast('请先添加盒子', 'err');
+  const body = {
+    ip,
+    dev_gbcode: $('devGbcode').value.trim(),
+    cam_gbcode: $('camGbcode').value.trim(),
+    cam_ip: $('camIp').value.trim(),
+    cam_port: Number($('camPort').value) || 5060,
+    cam_name: $('camName').value.trim(),
+    gb35114code: $('gb35114').value.trim(),
+    width: Number($('width').value) || 1280,
+    height: Number($('height').value) || 720,
+    bitrate: Number($('bitrate').value) || 256,
+    intraperiod: Number($('intraperiod').value) || 0,
+    sec_level: $('secLevel').value,
+  };
+  if (!body.dev_gbcode || !body.cam_gbcode) return toast('请填写设备/通道国标编号', 'err');
+  $('cameraResult').textContent = '下发中…';
+  try {
+    const data = await api('/api/camera/add', body);
+    const steps = data.result.steps.map(s =>
+      `<div>${escapeHtml(s.step)}：${s.error ? '<span class="badge err">' + escapeHtml(s.error) + '</span>' :
+        '<span class="badge ok">' + escapeHtml(JSON.stringify(s.result)) + '</span>'}</div>`).join('');
+    $('cameraResult').innerHTML = steps +
+      '<pre class="json" style="margin-top:10px">' + escapeHtml(JSON.stringify(data.result.trancode, null, 2)) + '</pre>';
+    toast('相机配置已下发', 'ok');
+  } catch (e) {
+    $('cameraResult').innerHTML = `<span class="badge err">${escapeHtml(e.message)}</span>`;
+    toast(e.message, 'err');
+  }
+}
+
+async function discoverCameras() {
+  const ip = $('camBox').value;
+  if (!ip) return toast('请先添加盒子', 'err');
+  try {
+    const data = await api('/api/cameras', { ip });
+    $('cameraResult').innerHTML = '<pre class="json">' + escapeHtml(JSON.stringify(data.cameras, null, 2)) + '</pre>';
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+/* ---------- 读取配置 ---------- */
+let probeDraft = null;
+
+function fmtVal(v) {
+  if (v === true || v === 1) return '是';
+  if (v === false || v === 0) return '否';
+  if (v === '' || v === null || v === undefined) return '-';
+  return String(v);
+}
+
+function kvGrid(pairs) {
+  return '<div class="sec-box"><div class="kv">' +
+    pairs.filter(([k, v]) => v !== undefined).map(([k, v]) =>
+      `<b>${escapeHtml(k)}</b><span>${escapeHtml(fmtVal(v))}</span>`).join('') +
+    '</div></div>';
+}
+
+function setProbeValue(path, value, type) {
+  if (!probeDraft) return;
+  if (type === 'bool' || type === 'num') value = Number(value);
+  pathSet(probeDraft, path, value);
+  markProbeDirty();
+}
+
+function setProbeSecLevel(path, letter) {
+  const parent = path.replace(/\.sec_level$/, '');
+  const obj = pathGet(probeDraft, parent);
+  if (!obj) return;
+  delete obj.enctype;
+  delete obj.signtype;
+  if (letter === 'B') obj.signtype = 1;
+  if (letter === 'C') { obj.enctype = 1; obj.signtype = 1; }
+  obj.sec_level = letter === 'A' ? 0 : (letter === 'B' ? 1 : 2);
+  markProbeDirty();
+}
+
+function probeInput(path, type) {
+  const v = pathGet(probeDraft, path);
+  const p = escapeHtml(path);
+  if (type === 'ro') {
+    return `<input type="text" value="${escapeHtml(v == null ? '' : v)}" readonly style="background:#f3f5f9;color:#6b7280">`;
+  }
+  if (type === 'bool') {
+    const cur = (Number(v) === 1 || v === true) ? '1' : '0';
+    return `<select onchange="setProbeValue('${p}', this.value, 'num')">
+      <option value="1"${cur === '1' ? ' selected' : ''}>是</option>
+      <option value="0"${cur === '0' ? ' selected' : ''}>否</option></select>`;
+  }
+  if (type === 'num') {
+    return `<input type="number" value="${v == null ? '' : escapeHtml(v)}" onchange="setProbeValue('${p}', this.value, 'num')">`;
+  }
+  if (type === 'sec') {
+    const n = Number(v);
+    const cur = n === 2 ? 'C' : (n === 1 ? 'B' : 'A');
+    return `<select onchange="setProbeSecLevel('${p}', this.value)">
+      <option value="A"${cur === 'A' ? ' selected' : ''}>A 级</option>
+      <option value="B"${cur === 'B' ? ' selected' : ''}>B 级</option>
+      <option value="C"${cur === 'C' ? ' selected' : ''}>C 级</option></select>`;
+  }
+  return `<input type="text" value="${v == null ? '' : escapeHtml(v)}" oninput="setProbeValue('${p}', this.value, 'text')">`;
+}
+
+function editGrid(fields) {
+  return '<div class="sec-box"><div class="grid3">' + fields.map(f => {
+    const [label, path, type] = f;
+    return `<div class="fld"><label>${escapeHtml(label)}</label>${probeInput(path, type)}</div>`;
+  }).join('') + '</div></div>';
+}
+
+function renderProbe(snap) {
+  const p = snap.productinfo || {};
+  let h = '';
+
+  h += '<div class="sec-title">设备信息</div>' + kvGrid([
+    ['产品型号', `${p.ProductName || '-'} / ${p.ProductMode || '-'}`],
+    ['序列号', p.ProductID],
+    ['固件版本', p.FirmwareVersion],
+    ['软件版本', p.SofewareVersion],
+    ['安全版本', p.SafetyVersion],
+  ]);
+
+  h += '<div class="sec-title">上级平台（35114）</div>' + editGrid([
+    ['启用', 'platinfo[0].Enable', 'bool'],
+    ['35114 模式', 'platinfo[0].IS35114', 'bool'],
+    ['本机 SIP IP', 'platinfo[0].SipLocalIP'],
+    ['本机 SIP 端口', 'platinfo[0].SipLocalPort'],
+    ['本机 35114 编号', 'platinfo[0].SipLocalCodeID'],
+    ['上级平台 IP', 'platinfo[0].SipRemoteIP'],
+    ['上级平台端口', 'platinfo[0].SipRemotePort'],
+    ['上级域', 'platinfo[0].SipRemoteRealm'],
+    ['上级平台编号', 'platinfo[0].SipRemoteCodeID'],
+    ['注册密码', 'platinfo[0].SipRegisterPasswd'],
+    ['注册有效期(秒)', 'platinfo[0].SipRegisterValidity', 'num'],
+    ['心跳间隔(秒)', 'platinfo[0].SipAliveTime', 'num'],
+    ['认证方式', 'platinfo[0].AuthType', 'num'],
+    ['SIP over TCP', 'platinfo[0].SipOnTCP', 'bool'],
+    ['200OK 携带 VKEK', 'platinfo[0].AddVkekIn200OK', 'bool'],
+  ]);
+
+  h += '<div class="sec-title">国标接入（GB28181）</div>' + editGrid([
+    ['启用', 'gb28181proxy.Enable', 'bool'],
+    ['本机 28181 编号', 'gb28181proxy.SvrGBID'],
+    ['域 ID', 'gb28181proxy.SvrDomainID'],
+    ['SIP 监听端口', 'gb28181proxy.SipListenPort', 'num'],
+    ['使用网口', 'gb28181proxy.UsingNetwork'],
+    ['SIP over TCP', 'gb28181proxy.UseTcp', 'bool'],
+    ['启用 RTCP', 'gb28181proxy.EnableRtcp', 'bool'],
+    ['移动位置上报', 'gb28181proxy.MobilePosition', 'num'],
+  ]);
+
+  // 相机与通道（可编辑）
+  const devs = (snap.devlist && snap.devlist.devinfo) || [];
+  const chParams = snap.channels || [];
+  h += '<div class="sec-title">相机 / 通道</div>';
+  if (!devs.length) {
+    h += '<div class="sec-box"><span class="status">未配置相机</span></div>';
+  } else {
+    devs.forEach((d, di) => {
+      const base = `devlist.devinfo[${di}]`;
+      h += '<div class="sec-box" style="margin-bottom:10px">';
+      h += `<div style="font-weight:600;margin-bottom:8px">相机设备 ${escapeHtml(d.devName || d.name || '')}</div>`;
+      h += `<div class="grid3">
+        <div class="fld"><label>设备名称</label>${probeInput(base + '.devName')}</div>
+        <div class="fld"><label>相机 IP</label>${probeInput(base + '.ip')}</div>
+        <div class="fld"><label>端口</label>${probeInput(base + '.port', 'num')}</div>
+      </div>`;
+      (d.chns || []).forEach((c, ci) => {
+        const cb = `${base}.chns[${ci}]`;
+        const gb = c.gbindex == null ? ci : c.gbindex;
+        const pi = chParams.findIndex(x => Number(x.gbindex) === Number(gb));
+        h += `<div style="height:1px;background:var(--line);margin:10px 0"></div>
+          <div class="status" style="margin-bottom:6px">通道 ${ci + 1}</div>
+          <div class="grid3">
+            <div class="fld"><label>通道名称</label>${probeInput(cb + '.name')}</div>
+            <div class="fld"><label>通道国标编码</label>${probeInput(cb + '.gbcode')}</div>
+            <div class="fld"><label>35114 共享编码</label>${probeInput(cb + '.gb35114code')}</div>
+            <div class="fld"><label>28181 编码</label>${probeInput(cb + '.gb28181code')}</div>
+          </div>`;
+        if (pi >= 0) {
+          const pb = `channels[${pi}]`;
+          h += `<div class="grid3" style="margin-top:8px">
+            <div class="fld"><label>分辨率-宽</label>${probeInput(pb + '.width', 'num')}</div>
+            <div class="fld"><label>分辨率-高</label>${probeInput(pb + '.height', 'num')}</div>
+            <div class="fld"><label>码率(Kbps)</label>${probeInput(pb + '.bitrate', 'num')}</div>
+            <div class="fld"><label>帧间隔</label>${probeInput(pb + '.intraperiod', 'num')}</div>
+            <div class="fld"><label>安全等级</label>${probeInput(pb + '.sec_level', 'sec')}</div>
+          </div>`;
+        } else {
+          h += '<div class="hint">该通道参数未读取到（通道未在线时接口返回 404），暂不可编辑。</div>';
+        }
+      });
+      h += '</div>';
+    });
+  }
+
+  h += '<div class="sec-title">转码加密（SVAC）</div>' + editGrid([
+    ['SVAC 转码开关', 'transcode.SVACON', 'bool'],
+    ['AI 对象转 SVAC', 'transcode.OBJAI2SVAC', 'bool'],
+    ['SEI 转 SVAC', 'transcode.SEI2SVAC', 'bool'],
+    ['最大转码路数', 'transcode.Max', 'num'],
+  ]);
+
+  h += '<div class="sec-title">时间同步</div>' + editGrid([
+    ['设备当前时间', 'system_time.curtime', 'ro'],
+    ['NTP 模式(0手动/1自动)', 'system_time.ntptype', 'num'],
+    ['NTP 服务器', 'system_time.ntpaddr'],
+    ['同步周期', 'system_time.period', 'num'],
+  ]);
+
+  const nets = snap.netinfo || [];
+  h += '<div class="sec-title">网络（改动后需整机重启才生效，可在下方勾选“更新后重启盒子”）</div>';
+  if (!nets.length) {
+    h += '<div class="sec-box"><span class="status">-</span></div>';
+  } else {
+    nets.forEach((n, ni) => {
+      const nb = `netinfo[${ni}]`;
+      h += '<div class="status" style="margin:4px 0">' + escapeHtml(String(n.classid || '').toUpperCase()) + '</div>';
+      h += editGrid([
+        ['启用', nb + '.enable', 'bool'],
+        ['IP 地址', nb + '.ip'],
+        ['子网掩码', nb + '.netmask'],
+        ['网关', nb + '.gateway'],
+        ['DNS1', nb + '.dns1'],
+        ['DNS2', nb + '.dns2'],
+        ['DHCP', nb + '.dhcp', 'bool'],
+      ]);
+    });
+  }
+
+  const sv = snap.svacconfig || {};
+  h += '<div class="sec-title">SVAC 存储 / 其他（只读）</div>' + kvGrid([
+    ['监听端口', sv.ListenPort],
+    ['HTTPS', sv.HttpsEnable],
+    ['默认经度', sv.Longitude],
+    ['默认纬度', sv.Latitude],
+    ['文件同步时间', sv.SyncTime],
+    ['定时重启', sv.AutoReboot],
+    ['重启时间', sv.RebootTime],
+  ]);
+
+  h += `<details class="tpl-group" style="margin-top:14px">
+    <summary>查看原始 JSON</summary>
+    <div class="group-body"><pre class="json" id="probeRawJson">${escapeHtml(JSON.stringify(snap, null, 2))}</pre></div>
+  </details>`;
+  return h;
+}
+
+function markProbeDirty() {
+  const el = $('probeState');
+  if (el) el.textContent = '已修改，待更新';
+  const raw = $('probeRawJson');
+  if (raw && probeDraft) raw.textContent = JSON.stringify(probeDraft, null, 2);
+}
+
+async function probeBox() {
+  const ip = $('cfgBox').value;
+  if (!ip) return toast('请先添加盒子', 'err');
+  $('probeJson').style.display = 'none';
+  $('probeInfo').textContent = '读取中…';
+  $('probeActions').style.display = 'none';
+  $('probeResult').innerHTML = '';
+  try {
+    const data = await api('/api/probe', { ip });
+    lastProbe = data.snapshot;
+    probeDraft = JSON.parse(JSON.stringify(data.snapshot));
+    $('probeInfo').innerHTML = renderProbe(probeDraft);
+    $('probeActions').style.display = 'flex';
+    $('probeState').textContent = '未修改';
+  } catch (e) {
+    $('probeInfo').innerHTML = `<span class="badge err">${escapeHtml(e.message)}</span>`;
+  }
+}
+
+async function updateProbe() {
+  const ip = $('cfgBox').value;
+  if (!ip || !probeDraft) return toast('请先读取配置', 'err');
+  $('probeState').textContent = '正在更新…';
+  try {
+    const data = await api('/api/device/update', {
+      ip, snapshot: probeDraft, restart: $('probeRestart').checked,
+    });
+    const rows = (data.results || []).map(r => {
+      const val = r.error ? escapeHtml(r.error) : escapeHtml(JSON.stringify(r.result));
+      return `<div>${r.ok ? '<span class="badge ok">成功</span>' : '<span class="badge err">失败</span>'}
+        <b>${escapeHtml(r.section)}</b> <span class="status">${val}</span></div>`;
+    }).join('');
+    let note = '';
+    if (data.netChanged && !$('probeRestart').checked) {
+      note = '<div class="hint">网络配置已保存，但需整机重启才会切换到新 IP；如需立即生效请勾选“更新后重启盒子”再提交。</div>';
+    }
+    $('probeResult').innerHTML = rows + note;
+    $('probeState').textContent = data.ok ? '已更新' : '部分失败';
+    toast(data.ok ? '已更新到盒子' : '部分配置更新失败', data.ok ? 'ok' : 'err');
+    if (data.ok && !data.netChanged) {
+      const fresh = await api('/api/probe', { ip });
+      lastProbe = fresh.snapshot;
+      probeDraft = JSON.parse(JSON.stringify(fresh.snapshot));
+      $('probeInfo').innerHTML = renderProbe(probeDraft);
+    }
+  } catch (e) {
+    $('probeState').textContent = '更新失败';
+    toast(e.message, 'err');
+  }
+}
+
+async function saveTemplate() {
+  const ip = $('cfgBox').value;
+  if (!ip) return toast('请先添加盒子', 'err');
+  try {
+    await api('/api/template/snapshot', { ip });
+    await loadState();
+    toast('已保存为模板', 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+function clearLogs() { $('jobLog').textContent = ''; }
+
+async function pollSyncStatus() {
+  try {
+    const s = await api('/api/sync/status');
+    const el = $('syncLine');
+    if (!el) return;
+    if (s.errors && s.errors.length) {
+      el.innerHTML = `<span class="badge err">原表被占用</span> 请关闭 Excel/WPS 中打开的表格，系统会自动写入（${escapeHtml(s.last || '')}）`;
+    } else if (s.last) {
+      el.innerHTML = `<span class="badge ok">已实时同步</span> 表格：${escapeHtml(s.file || 'inventory.xlsx')}（${escapeHtml(s.last)}）`;
+    } else {
+      el.textContent = '状态同步：—';
+    }
+  } catch (e) { /* 忽略轮询失败 */ }
+}
+
+loadState().catch(e => toast(e.message, 'err'));
+pollSyncStatus();
+setInterval(pollSyncStatus, 3000);
+</script>
+</body>
+</html>

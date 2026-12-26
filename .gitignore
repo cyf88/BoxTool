@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+
+# 打包产物
+/BoxTool.exe
+/dist/
+/build/
+
+# 运行时数据与输出
+/output/
+/capture/
+/.screenshots/
+
+# 客户端二进制依赖（186MB）
+/client/
+
+# 含密码/业务数据的本地配置与台账
+/config/boxes.json
+/config/boxes.csv
+/config/inventory.json
+/config/inventory.xlsx
+/xlsx/*.xlsx
+
+# 日志与抓包导出
+*.log
+
+# 探测/测试脚本：内含真实盒子密码与内网地址，不入库
+/tools/
