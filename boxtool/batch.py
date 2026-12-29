@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 
-from .boxclient import BoxClient, BoxError, SEC_LEVELS
+from .boxclient import BoxClient, BoxError, DEFAULT_BOX_PASSWORD, SEC_LEVELS
 
 # 需要下发/读取的配置段，顺序即下发顺序（网络放最后，避免改 IP 后失联）
 SECTIONS = ("platinfo", "gb28181proxy", "devlist", "cascadeinfo", "channels",
@@ -33,14 +33,29 @@ def next_ip(ip: str) -> str:
     return ".".join(parts[:3] + [str(last)])
 
 
-def patch_network(netinfo: list, box_ip: str) -> None:
-    """按盒子 IP 覆盖模板里的 eth0/eth1 地址（掩码/网关/DNS 保持模板值）。"""
+def patch_network(netinfo: list, box_ip: str, eth0_ip: str = "",
+                  eth1_gateway: str | None = None) -> None:
+    """按台账覆盖模板里的 eth0/eth1 地址与网关（掩码/DNS 保持模板值）。
+
+    - 台账带「设备IP地址eth0」列时：box_ip 为 eth1，eth0_ip 为 eth0；
+      否则沿用旧格式：box_ip 为 eth0，eth1 取同网段尾数 +1。
+    - 台账带「设备eth1网关」列时：eth0 不设网关（"0"），eth1 网关取台账值。
+    """
+    if eth0_ip:
+        ip_eth0, ip_eth1 = eth0_ip, box_ip
+    else:
+        ip_eth0, ip_eth1 = box_ip, next_ip(box_ip)
+    has_eth0_col = bool(eth0_ip)
     for net in netinfo or []:
         cid = str(net.get("classid", ""))
         if cid == "eth0" or (cid == "" and net.get("index") == 0):
-            net["ip"] = box_ip
+            net["ip"] = ip_eth0
+            if has_eth0_col or eth1_gateway is not None:
+                net["gateway"] = "0"
         elif cid == "eth1" or (cid == "" and net.get("index") == 1):
-            net["ip"] = next_ip(box_ip)
+            net["ip"] = ip_eth1
+            if eth1_gateway is not None:
+                net["gateway"] = eth1_gateway or "0"
 
 
 def load_template(path: str | Path) -> dict:
@@ -93,19 +108,21 @@ def read_boxes(path: str | Path) -> list[dict]:
         return [row for row in csv.DictReader(fh) if (row.get("ip") or "").strip()]
 
 
-def _identity(row: dict) -> tuple[str, int, str, str]:
+def _identity(row: dict) -> tuple[str, int, str, str, str]:
     import os
     return (
         row["ip"].strip(),
         int(row.get("port") or 8000),
         (row.get("user") or "Admin").strip(),
         (row.get("password") or os.environ.get("BOX_PASSWORD") or "").strip(),
+        (row.get("default_password") or os.environ.get("BOX_DEFAULT_PASSWORD")
+         or DEFAULT_BOX_PASSWORD).strip(),
     )
 
 
 def apply_to_box(row: dict, template: dict, only: tuple[str, ...], restart: bool,
                  outdir: Path, timeout: float, logger=None) -> dict:
-    ip, port, user, password = _identity(row)
+    ip, port, user, password, default_password = _identity(row)
     name = (row.get("name") or ip).strip()
     overrides = {k: v for k, v in row.items() if k and "." in k}
     cfg = build_config(template, overrides)
@@ -121,7 +138,8 @@ def apply_to_box(row: dict, template: dict, only: tuple[str, ...], restart: bool
             with _PRINT_LOCK:
                 print(line, flush=True)
 
-    client = BoxClient(ip, port, user, password, timeout=timeout)
+    client = BoxClient(ip, port, user, password, timeout=timeout,
+                       default_password=default_password)
     try:
         client.login()
         log("登录成功")

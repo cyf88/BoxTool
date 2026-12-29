@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .batch import apply_to_box, load_template, patch_network
-from .boxclient import BoxClient, BoxError, SEC_LEVELS
+from .boxclient import BoxClient, BoxError, DEFAULT_BOX_PASSWORD, SEC_LEVELS
 from .ops import add_camera
 from .xlsx import parse_xlsx, read_status, update_status
 
@@ -76,6 +76,7 @@ def load_boxes() -> list[dict]:
                     "port": int(row.get("port") or 8000),
                     "user": row.get("user") or "Admin",
                     "password": row.get("password") or "",
+                    "default_password": row.get("default_password") or "",
                 })
         save_boxes(boxes)
     return boxes
@@ -207,8 +208,10 @@ def make_client(box: dict) -> BoxClient:
     password = box.get("password") or os.environ.get("BOX_PASSWORD", "")
     if not password:
         raise ValueError("请先在设备列表填写密码，或设置环境变量 BOX_PASSWORD")
+    default_password = box.get("default_password") or DEFAULT_BOX_PASSWORD
     return BoxClient(box["ip"], int(box.get("port") or 8000),
-                     box.get("user") or "Admin", password, timeout=10)
+                     box.get("user") or "Admin", password, timeout=10,
+                     default_password=default_password)
 
 
 # ---------- 任务 ----------
@@ -252,6 +255,9 @@ def build_group_template(template: dict, group: dict, width: int, height: int,
     plats = tpl.get("platinfo") or []
     if plats and group.get("device_gbcode"):
         plats[0]["SipLocalCodeID"] = group["device_gbcode"]
+    # 本机 SIP IP 取台账设备 IP（即 eth1 地址），不再使用模板里的固定地址
+    if plats and group.get("ip"):
+        plats[0]["SipLocalIP"] = group["ip"]
 
     dev = {
         "id": 1,
@@ -299,8 +305,9 @@ def build_group_template(template: dict, group: dict, width: int, height: int,
     tpl["cascadeinfo"] = cascade
     tpl["channels"] = channels
 
-    # 网络段：eth0=台账设备IP，eth1=尾数+1（掩码/网关/DNS 沿用模板）
-    patch_network(tpl.get("netinfo"), group["ip"])
+    # 网络段：eth0/eth1 IP 与 eth1 网关来自台账；eth0 不设网关（掩码/DNS 沿用模板）
+    patch_network(tpl.get("netinfo"), group["ip"], group.get("ip_eth0") or "",
+                  group.get("eth1_gateway"))
     return tpl
 
 
@@ -315,6 +322,9 @@ def run_import_job(job_id: str, groups: list[dict], template: dict, only: tuple[
                 "ip": group["ip"], "port": 8000,
                 "user": group.get("user") or defaults.get("user") or "Admin",
                 "password": group.get("password") or defaults.get("password") or "",
+                "default_password": (group.get("default_password")
+                                     or defaults.get("default_password")
+                                     or DEFAULT_BOX_PASSWORD),
                 "name": group.get("name") or group["ip"],
             }
             tpl = build_group_template(template, group,
@@ -342,7 +352,7 @@ def run_import_job(job_id: str, groups: list[dict], template: dict, only: tuple[
 
 
 def run_provision_job(job_id: str, factory_ip: str, port: int, user: str, password: str,
-                      group: dict, template: dict, only: tuple[str, ...],
+                      default_password: str, group: dict, template: dict, only: tuple[str, ...],
                       defaults: dict, change_ip: bool, restart: bool) -> None:
     """单台出厂设备接入：先下发业务参数，最后按需改 IP。"""
     outdir = OUT_DIR / job_id
@@ -350,7 +360,8 @@ def run_provision_job(job_id: str, factory_ip: str, port: int, user: str, passwo
     name = group.get("name") or group["ip"]
     product: dict = {}
     ok = False
-    client = BoxClient(factory_ip, port, user, password, timeout=10)
+    client = BoxClient(factory_ip, port, user, password, timeout=10,
+                       default_password=default_password or DEFAULT_BOX_PASSWORD)
 
     def log(msg: str) -> None:
         _job_append(job_id, f"[{name}] {msg}")
@@ -564,8 +575,10 @@ class Handler(BaseHTTPRequestHandler):
                 client = make_client(box)
                 client.login()
                 snap = client.snapshot()
+                updated = client.password_updated
                 client.close()
-                return self._json({"ok": True, "snapshot": snap})
+                return self._json({"ok": True, "snapshot": snap,
+                                   "passwordUpdated": updated})
             if url.path == "/api/template":
                 template = data.get("template")
                 if not isinstance(template, dict):
@@ -592,7 +605,9 @@ class Handler(BaseHTTPRequestHandler):
                         if not password:
                             return {"online": False, "error": "未配置密码"}
                         client = BoxClient(box["ip"], int(box.get("port") or 8000),
-                                           box.get("user") or "Admin", password, timeout=3)
+                                           box.get("user") or "Admin", password, timeout=3,
+                                           default_password=box.get("default_password")
+                                           or DEFAULT_BOX_PASSWORD)
                         client.login()
                         info = client.product_info()
                         client.close()
@@ -675,19 +690,25 @@ class Handler(BaseHTTPRequestHandler):
                 client = BoxClient(data["ip"], int(data.get("port") or 8000),
                                    data.get("user") or "Admin",
                                    data.get("password") or os.environ.get("BOX_PASSWORD", ""),
-                                   timeout=8)
+                                   timeout=8,
+                                   default_password=data.get("default_password")
+                                   or DEFAULT_BOX_PASSWORD)
                 client.login()
                 info = client.product_info()
                 devs = client.get_devlist()
+                updated = client.password_updated
                 client.close()
-                return self._json({"ok": True, "product": info, "devlist": devs})
+                return self._json({"ok": True, "product": info, "devlist": devs,
+                                   "passwordUpdated": updated})
             if url.path == "/api/provision":
                 target_ip = data["target_ip"]
                 inv = load_inventory()
                 group = next((g for g in inv.get("groups", []) if g.get("ip") == target_ip), None)
                 if not group:
                     return self._json({"ok": False, "error": f"台账中未找到 {target_ip}"}, 400)
-                template = load_template(TEMPLATE_FILE)
+                template = (data.get("template")
+                            if isinstance(data.get("template"), dict)
+                            else load_template(TEMPLATE_FILE))
                 job_id = "dev_" + uuid.uuid4().hex[:8]
                 with _jobs_lock:
                     _jobs[job_id] = {"logs": [], "done": False, "reports": []}
@@ -696,6 +717,7 @@ class Handler(BaseHTTPRequestHandler):
                     args=(job_id, data["factory_ip"], int(data.get("port") or 8000),
                           data.get("user") or "Admin",
                           data.get("password") or os.environ.get("BOX_PASSWORD", ""),
+                          data.get("default_password") or DEFAULT_BOX_PASSWORD,
                           group, template, tuple(data.get("sections") or ()),
                           data.get("defaults") or {}, bool(data.get("change_ip", True)),
                           bool(data.get("restart"))),
@@ -725,7 +747,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not data.get("autoConfig"):
                     return self._json({"ok": True, "imported": len(groups), "job": None})
 
-                template = load_template(TEMPLATE_FILE)
+                template = (data.get("template")
+                            if isinstance(data.get("template"), dict)
+                            else load_template(TEMPLATE_FILE))
                 only = tuple(data.get("sections") or [])
                 job_id = "imp_" + uuid.uuid4().hex[:8]
                 with _jobs_lock:
@@ -735,12 +759,32 @@ class Handler(BaseHTTPRequestHandler):
                                        bool(data.get("restart")), int(data.get("workers") or 4),
                                        defaults), daemon=True).start()
                 return self._json({"ok": True, "imported": len(groups), "job": job_id})
+            if url.path == "/api/time/sync":
+                box = find_box(load_boxes(), data["ip"])
+                tpl_time = (load_template(TEMPLATE_FILE).get("system_time") or {}) if TEMPLATE_FILE.exists() else {}
+                import time as _time
+                payload = {
+                    "curtime": _time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "ntptype": 2,  # 新固件：2=自动 NTP 校时模式
+                    "ntpaddr": data.get("ntpaddr") or tpl_time.get("ntpaddr") or "",
+                    "period": int(data.get("period") or tpl_time.get("period") or 0),
+                }
+                client = make_client(box)
+                client.login()
+                resp = client.set_time(payload)
+                after = client.get_time()
+                client.close()
+                ok = isinstance(resp, dict) and resp.get("result") in (0, None)
+                return self._json({"ok": ok, "result": resp, "system_time": after,
+                                   "request": payload})
             if url.path == "/api/apply":
                 ips = data.get("ips") or []
                 only = tuple(data.get("only") or [])
                 boxes = load_boxes()
                 rows = [find_box(boxes, ip) for ip in ips]
-                template = load_template(TEMPLATE_FILE)
+                template = (data.get("template")
+                            if isinstance(data.get("template"), dict)
+                            else load_template(TEMPLATE_FILE))
                 job_id = "job_" + uuid.uuid4().hex[:8]
                 with _jobs_lock:
                     _jobs[job_id] = {"logs": [], "done": False, "reports": []}

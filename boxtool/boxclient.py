@@ -11,8 +11,11 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
+import os
 import re
 import time
+
+DEFAULT_BOX_PASSWORD = os.environ.get("BOX_DEFAULT_PASSWORD", "Aqjr@2023")
 
 _BARE_KEY = re.compile(r'([{,])\s*([A-Za-z_][A-Za-z0-9_]*)\s*:')
 _BARE_VALUE = re.compile(r':\s*([^",{}\[\]]*?)\s*([,}\]])')
@@ -72,13 +75,15 @@ SEC_LEVELS = {
 
 class BoxClient:
     def __init__(self, host: str, port: int = 8000, user: str = "Admin",
-                 password: str = "", timeout: float = 10.0):
+                 password: str = "", timeout: float = 10.0, default_password: str = ""):
         self.host = host
         self.port = port
         self.user = user
         self.password = password
+        self.default_password = default_password or ""
         self.timeout = timeout
         self.session: str | None = None
+        self.password_updated = False
         self._conn: http.client.HTTPConnection | None = None
 
     # ---------- 底层 ----------
@@ -89,7 +94,10 @@ class BoxClient:
 
     def _password_hash(self) -> str:
         # 允许直接传入已计算好的 MD5
-        return self.password if len(self.password) == 32 else self.md5_hex(self.password)
+        return self._hash_password(self.password)
+
+    def _hash_password(self, password: str) -> str:
+        return password if len(password) == 32 else self.md5_hex(password)
 
     def _connect(self) -> None:
         self._conn = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
@@ -114,23 +122,81 @@ class BoxClient:
         resp = self._conn.getresponse()
         return resp.status, resp.read()
 
-    def _login_once(self) -> None:
-        payload = json.dumps({"user": self.user, "password": self._password_hash()}).encode()
+    def _login_request(self, password: str) -> dict:
+        payload = json.dumps({"user": self.user, "password": self._hash_password(password)}).encode()
         status, data = self._raw_request("POST", "/api/login", payload, {})
         try:
             obj = json.loads(data.decode("utf-8"))
         except ValueError as exc:
             raise BoxError(f"登录响应不是 JSON: {data[:200]!r}") from exc
+        return obj
+
+    def _change_password(self, old_password: str, new_password: str, level: int = 1) -> dict:
+        """新固件首次登录改密：POST /api/user/modify（无需会话）。"""
+        body = {
+            "level": int(level),
+            "newpasswd": self._hash_password(new_password),
+            "newusername": self.user,
+            "password": self._hash_password(old_password),
+            "username": self.user,
+        }
+        payload = json.dumps(body).encode()
+        status, data = self._raw_request("POST", "/api/user/modify", payload, {})
+        if status != 200:
+            raise BoxError(f"修改密码 HTTP {status}: {data[:200]!r}")
+        try:
+            return json.loads(data.decode("utf-8"))
+        except ValueError:
+            return {"raw": data.decode("utf-8", "replace")}
+
+    def _finish_login(self, obj: dict) -> dict:
+        self.session = obj.get("session")
+        return {"result": 0, "session": self.session, "user": self.user,
+                "password_updated": self.password_updated}
+
+    def _login_once(self) -> None:
+        obj = self._login_request(self.password)
         if obj.get("result") != 0:
             raise BoxError(f"登录失败 result={obj.get('result')} {obj}")
         self.session = obj.get("session")
 
     def login(self) -> dict:
+        """登录；新固件首次登录会返回 402(level)，此时先用默认密码改密再登录。"""
         self.close()
         self._connect()
-        self._login_once()
-        payload = {"user": self.user, "password": self._password_hash()}
-        return {"result": 0, "session": self.session, "user": payload["user"]}
+        self.password_updated = False
+        obj = self._login_request(self.password)
+        result = obj.get("result")
+        if result == 0:
+            return self._finish_login(obj)
+        if self.default_password and self.default_password != self.password:
+            # 可能是全新盒子：当前仍使用出厂默认密码，先用默认密码验证状态
+            # 注意：密码错误的登录失败(401)后盒子会关闭当前 TCP 连接，这里必须重连
+            self.close()
+            self._connect()
+            obj2 = self._login_request(self.default_password)
+            result2 = obj2.get("result")
+            if result2 == 0:
+                return self._finish_login(obj2)
+            if result2 == 402:
+                if not self.password:
+                    raise BoxError("盒子处于首次登录修改密码状态，请先填写修改后的密码")
+                level = int(obj2.get("level") or 1)
+                mod = self._change_password(self.default_password, self.password, level)
+                if mod.get("result") != 0:
+                    raise BoxError(f"首次登录修改密码失败 result={mod.get('result')} {mod}")
+                self.password_updated = True
+                self.close()
+                self._connect()
+                obj3 = self._login_request(self.password)
+                if obj3.get("result") == 0:
+                    return self._finish_login(obj3)
+                raise BoxError(f"修改密码后登录失败 result={obj3.get('result')} {obj3}")
+        if result == 402:
+            if self.default_password == self.password:
+                raise BoxError("盒子处于首次登录修改密码状态，请把“修改后的密码”设置为不同于默认密码的新密码")
+            raise BoxError("盒子处于首次登录修改密码状态，请在盒子设置中填写默认密码和修改后的密码")
+        raise BoxError(f"登录失败 result={result} {obj}")
 
     def request(self, method: str, path: str, body=None, retry: bool = True):
         """发送请求并返回解析后的 JSON（或原始 bytes）。失败会自动重连重试一次。"""
@@ -213,7 +279,10 @@ class BoxClient:
         return self.request("GET", "/api/system/time")
 
     def set_time(self, cfg):
-        return self.request("POST", "/api/system/time", cfg)
+        payload = dict(cfg or {})
+        # 新固件校时/自动 NTP 命令都携带当前时间；统一用本机当前时间避免模板里的旧 curtime
+        payload["curtime"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        return self.request("POST", "/api/system/time", payload)
 
     def discover_cameras(self):
         """国标代理搜索结果：按代理类型分组的设备与通道。"""

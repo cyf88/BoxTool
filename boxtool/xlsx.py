@@ -14,6 +14,8 @@ COLUMN_ALIASES = {
     "device_name": ("设备名称",),
     "device_protocol": ("设备接入协议",),
     "box_ip": ("设备IP地址", "设备IP", "盒子IP"),
+    "box_ip_eth0": ("设备IP地址eth0", "设备IPeth0"),
+    "eth1_gateway": ("设备eth1网关", "eth1网关"),
     "device_port": ("设备端口",),
     "device_sec_level": ("设备安全等级",),
     "chn_gbcode": ("摄像机通道国标ID", "通道国标ID"),
@@ -71,12 +73,11 @@ def parse_xlsx(data: bytes) -> dict:
         if not box_ip:
             warnings.append(f"第 {line_no} 行缺少设备IP，已跳过")
             continue
-        if not chn_gbcode:
-            warnings.append(f"第 {line_no} 行缺少通道国标ID，已跳过")
-            continue
 
         group = groups.setdefault(box_ip, {
             "ip": box_ip,
+            "ip_eth0": cell("box_ip_eth0"),
+            "eth1_gateway": cell("eth1_gateway") if "eth1_gateway" in index else None,
             "name": cell("device_name") or box_ip,
             "device_gbcode": cell("device_gbcode"),
             "device_port": cell("device_port") or "5060",
@@ -84,6 +85,9 @@ def parse_xlsx(data: bytes) -> dict:
             "cert_gbcode": cell("cert_gbcode"),
             "channels": [],
         })
+        # 通道国标ID为空的行仍保留盒子信息，仅不生成通道
+        if not chn_gbcode:
+            continue
         group["channels"].append({
             "gbcode": chn_gbcode,
             "name": cell("chn_name") or chn_gbcode,
@@ -97,6 +101,9 @@ def parse_xlsx(data: bytes) -> dict:
             "admin_code": cell("admin_code"),
         })
 
+    no_chn = sum(1 for g in groups.values() if not g["channels"])
+    if no_chn:
+        warnings.append(f"{no_chn} 台盒子没有通道国标ID，已按无通道导入")
     return {"groups": list(groups.values()), "warnings": warnings}
 
 
